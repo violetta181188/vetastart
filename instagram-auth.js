@@ -122,7 +122,8 @@ function authConfig(env) {
 
 function installInstagramAuth(app, { getStore, env, fetchImpl = fetch, now = Date.now }) {
   const cookieName = '__Secure-vetastart-instagram';
-  const cookieOptions = { httpOnly: true, secure: true, sameSite: 'lax', path: '/auth/instagram', maxAge: 600000 };
+  const oauthTimeoutMs = 30 * 60 * 1000;
+  const cookieOptions = { httpOnly: true, secure: true, sameSite: 'lax', path: '/auth/instagram', maxAge: oauthTimeoutMs };
   app.use(['/auth/instagram', '/connect/instagram'], (_req, res, next) => {
     res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
       'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY' });
@@ -146,7 +147,7 @@ function installInstagramAuth(app, { getStore, env, fetchImpl = fetch, now = Dat
       const state = crypto.randomBytes(32).toString('hex');
       const browser = crypto.randomBytes(32).toString('hex');
       db.prepare(`INSERT INTO instagram_oauth_states (state_hash,browser_hash,expires_at,customer_id)
-        VALUES (?, ?, ?, ?)`).run(hash(state), hash(browser), now() + 600000, customer?.id || null);
+        VALUES (?, ?, ?, ?)`).run(hash(state), hash(browser), now() + oauthTimeoutMs, customer?.id || null);
       const url = authorizationUrl(env, config.redirect, state);
       res.cookie(cookieName, browser, cookieOptions);
       return res.json({ authorizationUrl: url });
@@ -154,12 +155,14 @@ function installInstagramAuth(app, { getStore, env, fetchImpl = fetch, now = Dat
   });
 
   app.get('/auth/instagram/callback', async (req, res) => {
-    res.clearCookie(cookieName, { ...cookieOptions, maxAge: undefined });
     const state = req.query.state;
     const browser = (req.get('Cookie') || '').split(';').map(s => s.trim())
       .find(s => s.startsWith(cookieName + '='))?.slice(cookieName.length + 1);
-    if (typeof state !== 'string' || !/^[a-f0-9]{64}$/.test(state) || !/^[a-f0-9]{64}$/.test(browser || '')) {
-      return res.status(400).send('Неверный запрос подключения. Начните подключение заново.');
+    if (typeof state !== 'string' || !/^[a-f0-9]{64}$/.test(state)) {
+      return res.status(400).send('Instagram вернул неполный запрос. Откройте кабинет VetaStart и начните подключение заново.');
+    }
+    if (!/^[a-f0-9]{64}$/.test(browser || '')) {
+      return res.status(400).send('В этом браузере нет действующей сессии подключения. Откройте кабинет VetaStart и завершите подключение в том же браузере.');
     }
     try {
       const config = authConfig(env);
@@ -169,6 +172,7 @@ function installInstagramAuth(app, { getStore, env, fetchImpl = fetch, now = Dat
         WHERE state_hash = ? AND browser_hash = ? AND expires_at > ? RETURNING state_hash, customer_id`)
         .get(hash(state), hash(browser), now());
       if (!consumed) return res.status(400).send('Подключение истекло или уже использовано. Начните заново.');
+      res.clearCookie(cookieName, { ...cookieOptions, maxAge: undefined });
       if (consumed.customer_id && customerForRequest(req, db, now())?.id !== consumed.customer_id) return res.sendStatus(401);
       if (req.query.error || typeof req.query.code !== 'string' || !req.query.code) {
         return res.status(400).send('Разрешение Instagram не получено. Можно начать подключение заново.');
@@ -190,7 +194,7 @@ function installInstagramAuth(app, { getStore, env, fetchImpl = fetch, now = Dat
             connection.issuedAt, connection.businessId, connection.configId);
         db.exec('COMMIT');
         } catch (error) { db.exec('ROLLBACK'); throw error; }
-        return res.redirect(303, '/connect/instagram/success');
+        return res.redirect(303, consumed.customer_id ? '/app' : '/connect/instagram/success');
       }
       const request = async (url, options) => {
         const response = await fetchImpl(url, { ...options, redirect: 'error', signal: AbortSignal.timeout(15000) });

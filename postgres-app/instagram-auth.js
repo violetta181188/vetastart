@@ -108,12 +108,13 @@ function authConfig(env) {
 }
 function installInstagramAuth(app, {getStore, env, fetchImpl = fetch, now = Date.now}) {
   const cookieName = '__Secure-vetastart-instagram';
+  const oauthTimeoutMs = 30 * 60 * 1000;
   const cookieOptions = {
     httpOnly: true,
     secure: true,
     sameSite: 'lax',
     path: '/auth/instagram',
-    maxAge: 600000
+    maxAge: oauthTimeoutMs
   };
   app.use(['/auth/instagram', '/connect/instagram'], (_req, res, next) => {
     res.set({
@@ -149,7 +150,7 @@ function installInstagramAuth(app, {getStore, env, fetchImpl = fetch, now = Date
       const state = crypto.randomBytes(32).toString('hex');
       const browser = crypto.randomBytes(32).toString('hex');
       await db.prepare(`INSERT INTO instagram_oauth_states (state_hash,browser_hash,expires_at,customer_id)
-        VALUES (?, ?, ?, ?)`).run(hash(state), hash(browser), now() + 600000, customer?.id || null);
+        VALUES (?, ?, ?, ?)`).run(hash(state), hash(browser), now() + oauthTimeoutMs, customer?.id || null);
       const url = authorizationUrl(env, config.redirect, state);
       res.cookie(cookieName, browser, cookieOptions);
       return res.json({
@@ -160,14 +161,13 @@ function installInstagramAuth(app, {getStore, env, fetchImpl = fetch, now = Date
     }
   });
   app.get('/auth/instagram/callback', async (req, res) => {
-    res.clearCookie(cookieName, {
-      ...cookieOptions,
-      maxAge: undefined
-    });
     const state = req.query.state;
     const browser = (req.get('Cookie') || '').split(';').map(s => s.trim()).find(s => s.startsWith(cookieName + '='))?.slice(cookieName.length + 1);
-    if (typeof state !== 'string' || !(/^[a-f0-9]{64}$/).test(state) || !(/^[a-f0-9]{64}$/).test(browser || '')) {
-      return res.status(400).send('Неверный запрос подключения. Начните подключение заново.');
+    if (typeof state !== 'string' || !/^[a-f0-9]{64}$/.test(state)) {
+      return res.status(400).send('Instagram вернул неполный запрос. Откройте кабинет VetaStart и начните подключение заново.');
+    }
+    if (!/^[a-f0-9]{64}$/.test(browser || '')) {
+      return res.status(400).send('В этом браузере нет действующей сессии подключения. Откройте кабинет VetaStart и завершите подключение в том же браузере.');
     }
     let stage = 'callback-config';
     try {
@@ -178,6 +178,7 @@ function installInstagramAuth(app, {getStore, env, fetchImpl = fetch, now = Date
       const consumed = await db.prepare(`DELETE FROM instagram_oauth_states
         WHERE state_hash = ? AND browser_hash = ? AND expires_at > ? RETURNING state_hash, customer_id`).get(hash(state), hash(browser), now());
       if (!consumed) return res.status(400).send('Подключение истекло или уже использовано. Начните заново.');
+      res.clearCookie(cookieName, { ...cookieOptions, maxAge: undefined });
       stage = 'verify-customer-session';
       if (consumed.customer_id && (await customerForRequest(req, db, now()))?.id !== consumed.customer_id) return res.sendStatus(401);
       if (req.query.error || typeof req.query.code !== 'string' || !req.query.code) {
@@ -201,7 +202,7 @@ function installInstagramAuth(app, {getStore, env, fetchImpl = fetch, now = Date
           business_id=excluded.business_id, config_id=excluded.config_id, long_lived=0,
           connection_status='active', refresh_claim_until=0, refresh_after=0, last_refresh_error=NULL`).run(connection.accountId, seal(connection.accessToken, env), connection.expiresAt, connection.issuedAt, connection.businessId, connection.configId);
         });
-        return res.redirect(303, '/connect/instagram/success');
+        return res.redirect(303, consumed.customer_id ? '/app' : '/connect/instagram/success');
       }
       const request = async (url, options) => {
         const response = await fetchImpl(url, {
@@ -273,6 +274,9 @@ function installInstagramAuth(app, {getStore, env, fetchImpl = fetch, now = Date
       console.error('Instagram OAuth failed', JSON.stringify(diagnostic));
       if (stage === 'check-account-limit' && reason === 'account-limit-reached') {
         return res.status(409).send('В кабинете VetaStart уже заняты все места для Instagram-аккаунтов. Для подключения ещё одного аккаунта выберите тариф с большим числом мест.');
+      }
+      if (stage === 'bind-account-owner' && reason === 'account-already-linked') {
+        return res.status(409).send('Этот Instagram уже подключён в другом кабинете VetaStart.');
       }
       return res.status(502).send('Подключение не завершено. Проверьте настройки Meta и повторите вход.');
     }
