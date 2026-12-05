@@ -1,0 +1,529 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Кабинет — VetaStart</title>
+<link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=2">
+<style>
+body{background:#100d1c;color:#f8f7ff;font:17px/1.6 system-ui;margin:auto;max-width:850px;padding:24px}section,article{background:#211b36;border:1px solid #4c3b6a;border-radius:16px;padding:24px;margin:20px 0}label{display:block;margin-top:16px}input,textarea,select,button{box-sizing:border-box;font:inherit;border:1px solid #69548c;border-radius:9px;padding:10px;max-width:100%}input:not([type=checkbox]),textarea,select{display:block;width:100%;background:#100d1c;color:white}button{background:#9878ff;color:#100d1c;cursor:pointer;margin:12px 6px 0 0}a{color:#c7b7ff}small{color:#c8bedb}#status:empty,#login-status:empty,#registration-status:empty,#recovery-status:empty{display:none}button:disabled{opacity:.6}textarea{min-height:100px}[hidden]{display:none!important}
+
+#cabinet{max-width:1200px;margin:auto}
+body:has(#cabinet:not([hidden])){max-width:1200px}
+.toolbar,.card-actions,.metrics{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.toolbar label{margin:0;flex:1;min-width:150px}
+.toolbar button,.card-actions button{margin:0}
+#rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px}
+#rules article{margin:0;padding:18px;background:#171226;overflow-wrap:anywhere}
+.metrics{margin:16px 0;padding-top:12px;border-top:1px solid #4c3b6a}
+.metrics small{flex:1;min-width:95px}
+dialog{background:#211b36;color:inherit;border:1px solid #69548c;border-radius:16px;width:min(480px,calc(100% - 48px));padding:20px}
+dialog::backdrop{background:#090610b8}
+#auth{max-inline-size:470px;margin-inline:auto}
+#auth-title{margin-block:0 12px}
+#register{background:transparent;color:#e9ddff}
+#registration-status:not(:empty){display:block;margin-block-start:12px}
+#recovery{margin-block-start:14px}
+#recovery summary{color:#c7b7ff;cursor:pointer}
+#recovery[open] summary{margin-block-end:4px}
+.password-field{position:relative}.password-field input{padding-inline-end:52px}.password-toggle{position:absolute;inset-inline-end:3px;top:50%;transform:translateY(-50%);display:grid;place-items:center;margin:0;width:44px;height:40px;background:transparent;color:#c7b7ff;border:0}.password-toggle:focus-visible{outline:2px solid currentColor}.password-toggle[aria-pressed="false"] .eye-slash{display:none}
+fieldset{border:1px solid #4c3b6a;border-radius:12px;margin:1rem 0;padding:12px 16px 16px;min-inline-size:0}
+fieldset legend{padding-inline:6px;font-weight:650}
+.button-option{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,145px) minmax(0,1.4fr) auto;gap:10px;align-items:start;margin:12px 0}
+.button-option label,.button-option button{margin:0}
+.button-option small{display:block;overflow-wrap:anywhere;margin-top:4px}
+.reply-links{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.reply-links a,.secondary-button{background:#33274d;color:#eee5ff;border:1px solid #69548c;border-radius:9px;padding:6px 12px}
+.reply-links a{text-decoration:none}
+.reply-links a:hover{text-decoration:underline}
+@media(max-width:650px){.button-option{grid-template-columns:1fr}}
+</style>
+<header><a href="/">VetaStart</a><h1>Ваш кабинет</h1></header>
+<p id="status" role="status" aria-live="polite"></p>
+<section id="auth"><h2 id="auth-title">Вход</h2>
+<form id="login" aria-describedby="login-status" novalidate><label>Email<input name="email" type="email" autocomplete="username" required></label>
+<label for="login-password">Пароль</label><div class="password-field"><input id="login-password" name="password" type="password" autocomplete="current-password" minlength="12" maxlength="256" required><button type="button" class="password-toggle" aria-label="Показать пароль" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/><path class="eye-slash" d="m4 4 16 16"/></svg></button></div>
+<button name="action" value="login">Войти</button><button id="register" name="action" value="register" hidden>Создать аккаунт</button><p id="login-status" role="status" aria-live="polite"></p></form>
+<small id="registration-status" role="status"></small>
+<details id="recovery"><summary>Помощь со входом</summary>
+<form id="email-action" aria-describedby="recovery-status" novalidate><label>Email<input name="email" type="email" autocomplete="email" required></label>
+<button name="action" value="request-verification">Отправить подтверждение почты</button>
+<button name="action" value="forgot-password">Забыли пароль?</button><p id="recovery-status" role="status" aria-live="polite"></p></form></details></section>
+<section id="verify-panel" hidden><h2>Подтверждение почты</h2><p>Нажмите кнопку, чтобы подтвердить адрес из письма.</p><button id="verify">Подтвердить email</button></section>
+<section id="reset-panel" hidden><h2>Новый пароль</h2><form id="reset"><label for="reset-password-input">От 12 символов</label><div class="password-field"><input id="reset-password-input" name="password" type="password" autocomplete="new-password" minlength="12" maxlength="256" required><button type="button" class="password-toggle" aria-label="Показать пароль" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/><path class="eye-slash" d="m4 4 16 16"/></svg></button></div><button>Сохранить пароль</button></form></section>
+<main id="cabinet" hidden><p id="identity"></p><p id="subscription"></p><button id="logout">Выйти</button>
+<section><h2>Instagram</h2><p>Подключите профессиональный аккаунт через официальную страницу Meta.</p>
+<button id="connect">Подключить Instagram</button><div id="accounts"></div></section>
+<section id="editor" hidden><h2 id="editor-title">Новый сценарий</h2><form id="rule">
+<label>Аккаунт<select name="accountId" id="account-select" required></select></label>
+<label>Кодовое слово<input name="keyword" maxlength="100" placeholder="ГАЙД" required></label>
+<label>Ответ<textarea name="reply" maxlength="1000" placeholder="Спасибо! Вот ссылка на материал…" required></textarea></label>
+<fieldset><legend>Кнопки в Direct</legend>
+<small>До трёх кнопок. Каждая открывает сайт, Telegram или загруженный PDF до 2 МБ. PDF доступен всем, у кого есть ссылка.</small>
+<div id="reply-buttons"></div>
+<button type="button" id="add-reply-button" class="secondary-button">+ Добавить кнопку</button></fieldset>
+<label><input name="requireFollow" type="checkbox"> Проверять подписку на Instagram</label>
+<small>Материалы получат подписчики. Остальным бот предложит подписаться и написать кодовое слово ещё раз.</small>
+<label><input name="enabled" type="checkbox"> Включить сценарий</label>
+<p><small>Поддерживаются входящие сообщения Direct. Отправка требует отдельно настроенного обработчика; создание сценария не подтверждает запуск Instagram-интеграции.</small></p>
+<button id="save-rule">Сохранить сценарий</button><button type="button" id="cancel-edit">Отмена</button><p id="rule-status" role="status"></p></form></section>
+<section><h2>Автоматизации</h2>
+<div class="toolbar">
+<button id="new-rule">Новая автоматизация</button><button id="preview-open">Проверить фразу</button>
+<label>Instagram-аккаунт<select id="account-filter"></select></label>
+<label>Кодовое слово<input id="rule-search" type="search"></label>
+<label>Статус<select id="rule-filter"><option value="">Все</option><option value="on">Включённые</option><option value="off">На паузе</option></select></label>
+</div><div id="rules"></div></section>
+<dialog id="preview"><h2>Проверить фразу</h2>
+<form id="preview-form"><label>Сообщение Direct<input name="phrase" maxlength="1000" required></label>
+<button>Проверить</button><button type="button" id="preview-close">Закрыть</button></form>
+<p><small>Для слов от четырёх букв учитывается одна опечатка.</small></p>
+<p id="preview-result" role="status"></p><div id="preview-links"></div></dialog>
+<section id="legacy-section" hidden><h2>Черновики прежнего кабинета</h2><p>Они сохранены для просмотра. Для автоматизации создайте сценарий после подключения Instagram.</p><div id="legacy"></div></section>
+<section><h2>Последние ответы</h2><button id="refresh">Обновить статусы</button><div id="activity"></div></section>
+<section><h2>Тариф и оплата</h2><p id="billing-status"></p><div id="plans"></div><h3>Ваши счета</h3><div id="invoices"></div>
+<p><small>Оплата за 30 дней без автосписаний. При первой оплате возможности тарифа доступны сразу. При продлении новый период начинается после текущего.</small></p></section></main>
+<script>
+for (const toggle of document.querySelectorAll('.password-toggle')) {
+ const input = toggle.previousElementSibling;
+ function setVisibility(visible) {
+  input.type = visible ? 'text' : 'password';
+  toggle.setAttribute('aria-pressed', String(visible));
+  toggle.setAttribute('aria-label', visible ? 'Скрыть пароль' : 'Показать пароль');
+ }
+ toggle.addEventListener('click', () => setVisibility(input.type === 'password'));
+ input.form.addEventListener('reset', () => setVisibility(false));
+}
+const el = id => document.getElementById(id);
+const message = text => { el('status').textContent = text; };
+async function api(path, options = {}) {
+ const response = await fetch('/api/customer/' + path, { signal: AbortSignal.timeout(15000), ...options, headers: { 'Content-Type': 'application/json', ...options.headers } });
+ if (!response.ok) {
+  if (response.status === 401) { el('auth').hidden = false; el('cabinet').hidden = true; }
+  const body = await response.json().catch(()=>null);
+  if(response.status===400&&['verify-email','reset-password'].includes(path))throw new Error('Ссылка недействительна или срок её действия закончился. Запросите новое письмо.');
+  if(path==='register'&&response.status===403) {
+   await loadRegistrationStatus();
+   throw new Error('Регистрация сейчас недоступна. Если аккаунт уже есть, войдите.');
+  }
+  if(body?.error==='email_verification_required') {
+   el('recovery').open = true;
+   el('email-action').elements.email.value = el('login').elements.email.value.trim();
+   throw new Error('Подтвердите email. При необходимости запросите новое письмо ниже.');
+  }
+  if(body?.error==='invalid_buttons')throw new Error('Проверьте названия кнопок, ссылки HTTPS и прикреплённые PDF. Текст ответа с кнопками может содержать до 640 символов.');
+  if(body?.error==='button_storage_limit')throw new Error('Достигнут общий лимит PDF для этого сценария.');
+  if(response.status===413)throw new Error('Размер вложений превышает допустимый.');
+  if(body?.error==='account_rule_limit_reached') throw new Error('Достигнут лимит сценариев для выбранного Instagram-аккаунта. Удалите ненужный сценарий этого аккаунта.');
+ if(body?.error==='rule_limit_reached') throw new Error('Достигнут лимит сценариев вашего тарифа. Удалите ненужный сценарий.');
+  throw new Error(({401:'Проверьте email и пароль или войдите снова.',402:'Срок доступа закончился. Откройте «Тариф и оплата», чтобы продлить доступ.',403:'Действие недоступно. Проверьте подключение аккаунта и доступ к регистрации.',429:'Слишком много попыток. Попробуйте через 15 минут.',409:'Не удалось создать аккаунт. Попробуйте войти.'})[response.status] || 'Не удалось выполнить действие. Попробуйте позже.');
+ }
+ return response.status === 204 ? null : response.json();
+}
+async function loadRegistrationStatus() {
+ const button = el('register');
+ const title = el('auth-title');
+ const status = el('registration-status');
+ try {
+  const { registrationOpen } = await api('registration');
+  if (typeof registrationOpen !== 'boolean') throw new Error('Invalid registration status');
+  button.hidden = !registrationOpen;
+  title.textContent = registrationOpen ? 'Вход и регистрация' : 'Вход';
+  status.textContent = registrationOpen ? '' : 'Регистрация новых аккаунтов пока закрыта.';
+ } catch {
+  button.hidden = true;
+  title.textContent = 'Вход';
+  status.textContent = 'Не удалось проверить доступность регистрации. Обновите страницу.';
+ }
+}
+let rules = [];
+let editing = null;
+let canActivate = false;
+const rulePath = id => 'rules/' + encodeURIComponent(id);
+const replyButtons = el('reply-buttons');
+const pdfPath = id => '/automation-files/' + encodeURIComponent(id);
+function updateButtonLimits() {
+ const count = replyButtons.children.length;
+ el('add-reply-button').disabled = count >= 3;
+ el('rule').elements.reply.maxLength = count ? 640 : 1000;
+}
+function addReplyButton(saved = {}) {
+ const row = document.createElement('div');
+ row.className = 'button-option';
+ row.innerHTML = `
+  <label>Название кнопки<input data-field="title" maxlength="20" required></label>
+  <label>Открывает<select data-field="type"><option value="url">Ссылку</option><option value="pdf">PDF</option></select></label>
+  <div>
+   <label>Адрес HTTPS<input data-field="url" type="url" maxlength="2000" placeholder="https://"></label>
+   <label>Загрузить PDF<input data-field="pdf" type="file" accept=".pdf,application/pdf"><small data-field="file-link"></small></label>
+  </div>
+  <button type="button" class="secondary-button" aria-label="Удалить кнопку">Убрать</button>`;
+ const field = name => row.querySelector('[data-field="' + name + '"]');
+ const title = field('title'), type = field('type'), url = field('url'), pdf = field('pdf');
+ title.value = saved.title ?? '';
+ type.value = saved.type ?? 'url';
+ url.value = saved.url ?? '';
+ if (saved.fileId) {
+  row.dataset.fileId = saved.fileId;
+  const existing = document.createElement('a');
+  existing.href = pdfPath(saved.fileId);
+  existing.textContent = 'Открыть прикреплённый PDF';
+  existing.target = '_blank';
+  existing.rel = 'noopener noreferrer';
+  field('file-link').append(existing);
+ }
+ function updateType() {
+  const isPdf = type.value === 'pdf';
+  url.disabled = isPdf;
+  url.required = !isPdf;
+  url.parentElement.hidden = isPdf;
+  pdf.disabled = !isPdf;
+  pdf.required = isPdf && !row.dataset.fileId;
+  pdf.parentElement.hidden = !isPdf;
+ }
+ type.onchange = updateType;
+ row.querySelector('button').onclick = () => { row.remove(); updateButtonLimits(); };
+ replyButtons.append(row);
+ updateType();
+ updateButtonLimits();
+ return title;
+}
+async function readReplyButtons() {
+ return Promise.all([...replyButtons.children].map(async row => {
+  const field = name => row.querySelector('[data-field="' + name + '"]');
+  const title = field('title').value.trim();
+  if (field('type').value === 'url') return {type:'url', title, url:field('url').value.trim()};
+  const file = field('pdf').files[0];
+  if (!file) return {type:'pdf', title, fileId:row.dataset.fileId};
+  if (file.size > 2 * 1024 * 1024) throw new Error('Размер PDF должен быть не больше 2 МБ.');
+  const data = await new Promise((resolve, reject) => {
+   const reader = new FileReader();
+   reader.onload = () => resolve(reader.result.split(',', 2)[1]);
+   reader.onerror = () => reject(new Error('Не удалось прочитать PDF.'));
+   reader.readAsDataURL(file);
+  });
+  return {type:'pdf', title, data, filename:file.name};
+ }));
+}
+function renderReplyLinks(buttons = []) {
+ const links = document.createElement('div');
+ links.className = 'reply-links';
+ for (const button of buttons) {
+  const link = document.createElement('a');
+  link.href = button.type === 'pdf' ? pdfPath(button.fileId) : button.url;
+  link.textContent = button.title;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  links.append(link);
+ }
+ return links;
+}
+el('add-reply-button').onclick = () => addReplyButton().focus();
+
+function openEditor(rule) {
+ const form = el('rule');
+ form.reset();
+ replyButtons.replaceChildren();
+ el('rule-status').textContent = '';
+ for (const button of rule?.buttons ?? []) addReplyButton(button);
+ updateButtonLimits();
+ editing = rule?.id ?? null;
+ form.elements.accountId.value = rule?.account_id ?? el('account-filter').value;
+ form.elements.accountId.disabled = Boolean(rule);
+ form.elements.keyword.value = rule?.keyword ?? '';
+ form.elements.reply.value = rule?.reply ?? '';
+ form.elements.requireFollow.checked = Boolean(rule?.requireFollow);
+ form.elements.enabled.checked = Boolean(rule?.enabled);
+ el('editor-title').textContent = rule ? 'Изменить автоматизацию' : 'Новая автоматизация';
+ el('editor').hidden = false;
+ form.elements.keyword.focus();
+}
+function renderRules() {
+ const list = el('rules');
+ list.replaceChildren();
+ const account = el('account-filter').value;
+ const query = el('rule-search').value.trim().toLocaleLowerCase('ru');
+ const status = el('rule-filter').value;
+ const filtered = rules.filter(rule => rule.account_id === account &&
+   rule.keyword.toLocaleLowerCase('ru').includes(query) &&
+   (!status || (status === 'on') === Boolean(rule.enabled)));
+ if (!filtered.length) list.textContent = 'Подходящих автоматизаций пока нет.';
+ for (const rule of filtered) {
+  const card = document.createElement('article');
+  const heading = document.createElement('h3');
+  heading.textContent = rule.keyword;
+  const reply = document.createElement('p');
+  reply.textContent = rule.reply;
+  const channel = document.createElement('small');
+  channel.textContent = 'Direct · целое слово и опечатки' + (rule.requireFollow ? ' · проверка подписки' : '');
+  const metrics = document.createElement('div');
+  metrics.className = 'metrics';
+  for (const value of [
+    'Контакты: ' + rule.contacts,
+    'Отправлено контактам: ' + rule.sent_contacts,
+    'Последний запуск: ' + (rule.last_run == null ? '—' : new Date(rule.last_run).toLocaleString('ru-RU'))
+  ]) {
+   const label = document.createElement('small');
+   label.textContent = value;
+   metrics.append(label);
+  }
+  const actions = document.createElement('div');
+  actions.className = 'card-actions';
+  const toggle = document.createElement('button');
+  toggle.textContent = rule.enabled ? 'Поставить на паузу' : 'Включить';
+  toggle.disabled = !rule.enabled && !canActivate;
+  toggle.onclick = () => run(async () => {
+   toggle.disabled = true;
+   try {
+    await api(rulePath(rule.id), {method:'PATCH',body:JSON.stringify({
+     enabled:!rule.enabled
+    })});
+    rules = await api('rules');
+    if (editing === rule.id) el('editor').hidden = true;
+    renderRules();
+   } finally { toggle.disabled = false; }
+  });
+  const edit = document.createElement('button');
+  edit.textContent = 'Изменить';
+  edit.onclick = () => openEditor(rule);
+  const remove = document.createElement('button');
+  remove.textContent = 'Удалить';
+  remove.onclick = () => run(async () => {
+   if (!window.confirm('Удалить автоматизацию «' + rule.keyword + '»?')) return;
+   await api(rulePath(rule.id), {method:'DELETE'});
+   if (editing === rule.id) el('editor').hidden = true;
+   await load();
+  });
+  actions.append(toggle,edit,remove);
+  card.append(heading,channel,reply);
+  if (rule.buttons?.length) card.append(renderReplyLinks(rule.buttons));
+  card.append(metrics,actions);
+  list.append(card);
+ }
+}
+async function load() {
+ const me = await api('me');
+ el('identity').textContent = me.email; el('auth').hidden = true; el('cabinet').hidden = false;
+ const sub=me.subscription;
+ el('subscription').textContent=sub.active ? sub.title+' · доступ до '+new Date(sub.endAt).toLocaleString()+
+   ' · попытки ответов: '+sub.usedMessages+(sub.limits.messages === null ? ' (без лимита)' : ' из '+sub.limits.messages)+
+   ' · аккаунты: до '+sub.limits.accounts+' · сценарии: до '+sub.limits.rules+(sub.limits.rulesPerAccount ? ' на аккаунт' : '') : 'Активного доступа нет. Данные и сценарии сохранены.';
+ const accounts = await api('accounts');
+ const nameForAccount = account => account.username ? '@' + account.username : account.account_id;
+ const accountNames = new Map(accounts.map(account => [account.account_id, nameForAccount(account)]));
+ el('accounts').textContent = accounts.length ? 'Подключённые аккаунты: ' + accounts.map(nameForAccount).join(', ') : 'Аккаунтов пока нет.';
+ const selected = el('account-filter').value;
+ for (const id of ['account-select','account-filter']) {
+  const select = el(id);
+  select.replaceChildren(...accounts.map(account => new Option(nameForAccount(account),account.account_id)));
+ }
+ if (accounts.some(account => account.account_id === selected)) el('account-filter').value = selected;
+ canActivate = sub.active;
+ el('new-rule').disabled = !accounts.length || !canActivate;
+ el('preview-open').disabled = !accounts.length;
+ rules = await api('rules');
+ renderRules();
+ const legacy=await api('legacy-projects');el('legacy-section').hidden=!legacy.length;el('legacy').replaceChildren();
+ for(const project of legacy){
+  const card=document.createElement('article'),heading=document.createElement('strong');heading.textContent=project.name;card.append(heading);
+  for(const scenario of project.scenarios){const p=document.createElement('p');p.textContent=scenario.name+' · '+scenario.keyword+' · '+(scenario.messages||[]).join(' / ');card.append(p);}
+  el('legacy').append(card);
+ }
+ const billing=await api('billing');
+ el('billing-status').textContent=!billing.enabled ? 'Робокасса ещё не подключена. Оплата недоступна.' : billing.isTest ? 'Тестовый режим: платежи не включают платную подписку.' : 'Оплата через Робокассу. Стоимость указана в рублях.';
+ el('plans').replaceChildren();
+ for(const plan of billing.plans) {
+  const card = document.createElement('article');
+  const label = document.createElement('p');
+  const accountLabel = document.createElement('label');
+  accountLabel.textContent = 'Сколько Instagram-аккаунтов подключить на 30 дней';
+  const accounts = document.createElement('select');
+  for (let count = plan.accounts; count <= plan.maxAccounts; count++) {
+   accounts.add(new Option(String(count), String(count)));
+  }
+  accounts.value = String(Math.min(plan.maxAccounts, Math.max(plan.accounts, sub.limits?.accounts ?? plan.accounts)));
+  accountLabel.append(accounts);
+  const details = document.createElement('small');
+  const rubles = amount => (amount / 100).toLocaleString('ru-RU') + ' ₽';
+  details.textContent = rubles(plan.price) + ' за первый аккаунт, +' + rubles(plan.extraAccountPrice) +
+   ' за каждый следующий · до ' + plan.rules + ' сценариев' +
+   (plan.rulesPerAccount ? ' на аккаунт' : '') + ' · автоответы без лимита';
+  const updatePrice = () => {
+   const price = plan.price + (Number(accounts.value) - plan.accounts) * plan.extraAccountPrice;
+   label.textContent = plan.title + ' — ' + rubles(price) + ' / ' + plan.days + ' дней';
+  };
+  accounts.onchange = updatePrice;
+  updatePrice();
+  const button = document.createElement('button');
+  button.textContent = !billing.enabled ? 'Оплата недоступна' : billing.isTest ? 'Тестовая оплата' : 'Оплатить 30 дней';
+  button.disabled = !billing.enabled;
+  button.onclick = () => run(async () => {
+   button.disabled = true;
+   accounts.disabled = true;
+   try {
+    const checkout = await api('billing/checkout', {method:'POST',body:JSON.stringify({planId:plan.id,accounts:Number(accounts.value)})});
+    const url = new URL(checkout.paymentUrl);
+    if (url.origin !== 'https://auth.robokassa.ru' || url.pathname !== '/Merchant/Index.aspx') throw new Error('Некорректный адрес оплаты.');
+    window.location.assign(url.href);
+   } finally {
+    button.disabled = false;
+    accounts.disabled = false;
+   }
+  });
+  card.append(label, accountLabel, details, document.createElement('br'), button);
+  el('plans').append(card);
+ }
+ el('invoices').replaceChildren();
+ if(!billing.invoices.length)el('invoices').textContent='Счетов пока нет.';
+ const invoiceStatuses={pending:'Ожидает оплаты',paid:'Оплата подтверждена',test_paid:'Тестовая оплата подтверждена — платный доступ не выдан'};
+ for(const invoice of billing.invoices){const p=document.createElement('p');p.textContent='Счёт '+invoice.id+' · '+(invoice.amount/100)+' ₽ · '+(invoice.is_test?'Тест · ':'')+(invoiceStatuses[invoice.status]||'Нужна проверка');el('invoices').append(p);}
+ const statuses = {draft:'Ожидает отправки',sending:'Отправляется — при задержке нужна проверка',sent:'Meta подтвердила отправку',failed:'Ошибка отправки',unknown:'Доставка не подтверждена — нужна проверка',blocked:'Отправка заблокирована'};
+ const activity = await api('activity'); el('activity').replaceChildren();
+ if(!activity.length) el('activity').textContent='Ответов пока нет.';
+ for(const item of activity) {
+  const row=document.createElement('p'); row.textContent=(accountNames.get(item.account_id) ?? item.account_id)+' · '+(statuses[item.status]||'Неизвестный статус')+' · '+new Date(item.created_at).toLocaleString();
+  el('activity').append(row);
+ }
+
+}
+async function run(action) { try { await action(); } catch(error) { message(error.message); } }
+el('login').onsubmit = async event => {
+ event.preventDefault();
+ const form = event.currentTarget;
+ const action = event.submitter?.value === 'register' ? 'register' : 'login';
+ const email = form.elements.email;
+ const password = form.elements.password;
+ const feedback = el('login-status');
+ if (!email.value.trim() || !email.validity.valid) {
+  feedback.textContent = 'Введите email полностью, например name@example.com.';
+  email.focus();
+  return;
+ }
+ if (password.value.length < 12) {
+  feedback.textContent = 'Введите пароль из 12 или более символов.';
+  password.focus();
+  return;
+ }
+ const buttons = [...form.querySelectorAll('button[name="action"]')];
+ buttons.forEach(button => { button.disabled = true; });
+ feedback.textContent = action === 'login' ? 'Проверяем данные…' : 'Создаём аккаунт…';
+ try {
+  const result = await api(action, {method:'POST',body:JSON.stringify({email:email.value,password:password.value})});
+  form.reset();
+  if (result.verificationRequired) {
+   feedback.textContent = 'Проверьте почту и подтвердите email. После этого войдите.';
+   return;
+  }
+  await load();
+  feedback.textContent = '';
+  message('Вы вошли.');
+ } catch (error) {
+  feedback.textContent = error.name === 'TimeoutError' ? 'Сервер отвечает слишком долго. Попробуйте ещё раз.' : error.message;
+ } finally {
+  buttons.forEach(button => { button.disabled = false; });
+ }
+};
+el('logout').onclick = () => run(async () => { await api('logout',{method:'POST'}); el('auth').hidden=false; el('cabinet').hidden=true; message('Вы вышли.'); });
+el('refresh').onclick = () => run(load);
+el('new-rule').onclick = () => openEditor();
+el('cancel-edit').onclick = () => { el('editor').hidden = true; editing = null; };
+el('account-filter').onchange = () => { el('cancel-edit').click(); renderRules(); };
+el('rule-search').oninput = renderRules;
+el('rule-filter').onchange = renderRules;
+el('preview-open').onclick = () => {
+ el('preview-form').reset();
+ el('preview-result').textContent = '';
+ el('preview-links').replaceChildren();
+ el('preview').showModal();
+};
+el('preview-close').onclick = () => el('preview').close();
+el('preview-form').onsubmit = event => {
+ event.preventDefault();
+ run(async () => {
+  const data = new FormData(event.target);
+  const result = await api('rules/preview',{method:'POST',body:JSON.stringify({
+   accountId:el('account-filter').value,phrase:data.get('phrase')
+  })});
+  const rule = result.matches[0];
+  el('preview-result').textContent = rule ? rule.keyword + ': ' + rule.reply : 'Нет включённых сценариев для этой фразы.';
+  el('preview-links').replaceChildren(...(rule?.buttons?.length ? [renderReplyLinks(rule.buttons)] : []));
+  if (rule?.requireFollow) {
+   const note = document.createElement('small');
+   note.textContent = 'Этот ответ доступен подписчикам. Статус подписки проверяется при отправке в Direct.';
+   el('preview-links').append(note);
+  }
+ });
+};
+el('rule').onsubmit = async event => {
+ event.preventDefault();
+ const data = new FormData(event.currentTarget);
+ const feedback = el('rule-status'), save = el('save-rule');
+ const editId = editing;
+ save.disabled = true;
+ el('cancel-edit').disabled = true;
+ feedback.textContent = 'Сохраняем сценарий…';
+ try {
+  const buttons = await readReplyButtons();
+  if (buttons.length && data.get('reply').trim().length > 640) {
+   throw new Error('Сократите текст ответа с кнопками до 640 символов.');
+  }
+  await api(editId ? rulePath(editId) : 'rules', {
+   method:editId ? 'PATCH' : 'POST',
+   signal:AbortSignal.timeout(45000),
+   body:JSON.stringify({accountId:data.get('accountId'),keyword:data.get('keyword'),reply:data.get('reply'),enabled:data.has('enabled'),requireFollow:data.has('requireFollow'),buttons})
+  });
+  editing = null;
+  el('editor').hidden = true;
+  await load();
+  message('Сценарий сохранён.');
+ } catch (error) {
+  feedback.textContent = error.message;
+ } finally {
+  save.disabled = false;
+  el('cancel-edit').disabled = false;
+ }
+};
+el('connect').onclick = () => run(async () => {
+ const response = await fetch('/auth/instagram/start',{method:'POST'});
+ if(!response.ok) throw new Error('Подключение Instagram ещё не настроено.');
+ const url = new URL((await response.json()).authorizationUrl);
+ if(url.origin !== 'https://www.facebook.com' || url.pathname !== '/dialog/oauth') throw new Error('Для кабинета требуется Unified Login.');
+ window.location.assign(url.href);
+});
+el('email-action').onsubmit = async event => {
+ event.preventDefault();
+ const form = event.currentTarget;
+ const email = form.elements.email;
+ const feedback = el('recovery-status');
+ if (!email.value.trim() || !email.validity.valid) {
+  feedback.textContent = 'Введите email, который использовали в VetaStart.';
+  email.focus();
+  return;
+ }
+ const action = event.submitter?.value ?? 'forgot-password';
+ const buttons = [...form.querySelectorAll('button[name="action"]')];
+ buttons.forEach(button => { button.disabled = true; });
+ feedback.textContent = 'Отправляем запрос…';
+ try {
+  const result = await api(action,{method:'POST',body:JSON.stringify({email:email.value})});
+  feedback.textContent = result.message;
+  form.reset();
+ } catch (error) {
+  feedback.textContent = error.name === 'TimeoutError' ? 'Сервер отвечает слишком долго. Попробуйте ещё раз.' : error.message;
+ } finally {
+  buttons.forEach(button => { button.disabled = false; });
+ }
+};
+const fragment=new URLSearchParams(window.location.hash.slice(1));
+const verificationToken=fragment.get('verify'),resetToken=fragment.get('reset');
+// Tokens stay in memory only; clear the address bar before any other requests.
+if(window.location.hash)history.replaceState(null,'',window.location.pathname);
+if(verificationToken){el('verify-panel').hidden=false;el('verify').onclick=()=>run(async()=>{
+ await api('verify-email',{method:'POST',body:JSON.stringify({token:verificationToken})});
+ el('verify-panel').hidden=true;message('Email подтверждён. Теперь войдите с вашим паролем.');
+});}
+if(resetToken){el('reset-panel').hidden=false;el('reset').onsubmit=event=>{event.preventDefault();run(async()=>{
+ const data=new FormData(event.target);await api('reset-password',{method:'POST',body:JSON.stringify({token:resetToken,password:data.get('password')})});
+ event.target.reset();el('reset-panel').hidden=true;el('auth').hidden=false;el('cabinet').hidden=true;message('Пароль обновлён. Войдите заново.');
+});};}
+loadRegistrationStatus();
+load().catch(()=>{});
+</script></html>
