@@ -305,7 +305,7 @@ async function load() {
  const sub=me.subscription;
  el('subscription').textContent=sub.active ? sub.title+' · доступ до '+new Date(sub.endAt).toLocaleString()+
    ' · попытки ответов: '+sub.usedMessages+(sub.limits.messages === null ? ' (без лимита)' : ' из '+sub.limits.messages)+
-   ' · аккаунты: до '+sub.limits.accounts+' · сценарии: до '+sub.limits.rules+(sub.limits.rulesPerAccount ? ' на аккаунт' : '') : 'Активного доступа нет. Данные и сценарии сохранены.';
+   ' · аккаунты: до '+sub.limits.accounts+' · сценарии: до '+sub.limits.rules+(sub.limits.rulesPerAccount ? ' на аккаунт' : '') : 'Чтобы подключить Instagram и запустить автоответы, оплатите доступ в разделе «Тариф и оплата».';
  const accounts = await api('accounts');
  const nameForAccount = account => account.username ? '@' + account.username : account.account_id;
  const accountNames = new Map(accounts.map(account => [account.account_id, nameForAccount(account)]));

@@ -1,7 +1,6 @@
 const crypto = require('node:crypto');
 const {promisify} = require('node:util');
 const scrypt = promisify(crypto.scrypt);
-const {startTrial} = require('./subscriptions');
 const {createMailer} = require('./mailer');
 const hash = value => crypto.createHash('sha256').update(value).digest('hex');
 const generic = {
@@ -87,7 +86,6 @@ function recoveryService({env, now = Date.now, sendMail}) {
           }
           if (purpose === 'verify') {
             await req.db.prepare('UPDATE customers SET email_verified_at=? WHERE id=? AND email_verified_at IS NULL').run(now(), row.customer_id);
-            await startTrial(req.db, row.customer_id, now());
           } else {
             await req.db.prepare('UPDATE customers SET salt=?,password_hash=? WHERE id=?').run(salt, digest, row.customer_id);
             await req.db.prepare('DELETE FROM customer_sessions WHERE customer_id=?').run(row.customer_id);

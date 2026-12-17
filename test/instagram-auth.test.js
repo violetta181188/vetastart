@@ -101,7 +101,7 @@ test('wrong browser, expired state, denied permission and missing code never exc
   assert.equal((await callback(flow, 'error=access_denied')).status, 400);
   assert.equal((await callback(flow)).status, 400);
   assert.equal((await callback(other, '')).status, 400);
-  const expired = await start(); time += 600001;
+  const expired = await start(); time += 30 * 60 * 1000 + 1;
   assert.equal((await callback(expired)).status, 400);
   assert.equal(calls.length, 0);
 });

@@ -35,7 +35,8 @@ test('confirmed payment queues a paid period; duplicate receipt never extends tw
  const payment={customerId:'customer',paymentId:'provider:payment-1',planId:'start',amount:59000,currency:'RUB',status:'succeeded'};
  assert.deepEqual(applyVerifiedPayment(store.db,payment,time),{duplicate:false});
  assert.deepEqual(applyVerifiedPayment(store.db,payment,time),{duplicate:true});
- assert.equal(access(store.db,'customer',time).planId,'trial');
+ assert.equal(access(store.db,'customer',time).planId,'start');
+ assert.equal(access(store.db,'customer',time).startAt,time+3*day);
  assert.equal(access(store.db,'customer',time+3*day).planId,'start');
  assert.equal(access(store.db,'customer',time+33*day).active,false);
  for(const override of [{amount:1},{status:'pending'},{planId:'trial'},{currency:'USD'},{customerId:'unknown'}])
@@ -103,6 +104,7 @@ test('a paid period grants the number of Instagram accounts selected in the invo
  const store=setup(t);
  applyVerifiedPayment(store.db,{customerId:'customer',paymentId:'provider:three',planId:'start_3',
   amount:79000,currency:'RUB',status:'succeeded'},time);
- assert.equal(access(store.db,'customer',time).limits.accounts,1);
+ assert.equal(access(store.db,'customer',time).limits.accounts,3);
+ assert.equal(access(store.db,'customer',time).startAt,time+3*day);
  assert.equal(access(store.db,'customer',time+3*day).limits.accounts,3);
 });

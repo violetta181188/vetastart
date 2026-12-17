@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const { createApp } = require('../server');
 const { AutomationStore } = require('../automation');
 const { bindAccount, customerRules } = require('../customers');
+const { startTrial } = require('../subscriptions');
 
 async function setup(t) {
   const store = new AutomationStore(':memory:');
@@ -18,9 +19,13 @@ async function setup(t) {
   async function request(path,{cookie,method='GET',body,origin=base}={}) {
     return fetch(base+path,{method,redirect:'manual',headers:{Origin:origin,'Content-Type':'application/json',...(cookie?{Cookie:cookie}:{})},body:body===undefined?undefined:JSON.stringify(body)});
   }
-  async function signup(email) {
+  async function signup(email, {legacyTrial = false} = {}) {
     const result=await request('/api/customer/register',{method:'POST',body:{email,password:'test-password-long-enough'}});
     assert.equal(result.status,200);
+    if (legacyTrial) {
+      const customer = store.db.prepare('SELECT id FROM customers WHERE email=?').get(email);
+      startTrial(store.db, customer.id);
+    }
     return result.headers.get('set-cookie').split(';')[0];
   }
   return {store,env,request,signup};
@@ -29,7 +34,9 @@ async function setup(t) {
 test('customer sessions hash passwords/tokens, authenticate and invalidate on logout',async t=>{
  const {store,request,signup}=await setup(t);
  const cookie=await signup('owner@example.test');
- assert.equal((await request('/api/customer/me',{cookie})).status,200);
+ const profile = await request('/api/customer/me',{cookie});
+ assert.equal(profile.status,200);
+ assert.equal((await profile.json()).subscription.status,'subscription_required');
  const user=store.db.prepare('SELECT * FROM customers').get();
  assert.notEqual(user.password_hash,'test-password-long-enough');
  assert.ok(!store.db.prepare('SELECT session_hash FROM customer_sessions').get().session_hash.includes(cookie.split('=')[1]));
@@ -42,7 +49,7 @@ test('customer sessions hash passwords/tokens, authenticate and invalidate on lo
 
 test('customers cannot list, create or delete another customer account/rules',async t=>{
  const {store,request,signup}=await setup(t);
- const first=await signup('first@example.test'),second=await signup('second@example.test');
+ const first=await signup('first@example.test',{legacyTrial:true}),second=await signup('second@example.test',{legacyTrial:true});
  const owner=store.db.prepare('SELECT id FROM customers WHERE email=?').get('first@example.test').id;
  bindAccount(store.db,'789',owner);
  const input={accountId:'789',keyword:'ГАЙД',reply:'Личный ответ',enabled:true};
@@ -64,7 +71,7 @@ test('customers cannot list, create or delete another customer account/rules',as
 
 test('customer OAuth binds an account to its initiating session and rejects takeover',async t=>{
  const {store,request,signup}=await setup(t);
- const first=await signup('first@example.test'),second=await signup('second@example.test');
+ const first=await signup('first@example.test',{legacyTrial:true}),second=await signup('second@example.test',{legacyTrial:true});
  async function authorize(cookie) {
    const start=await request('/auth/instagram/start',{cookie,method:'POST'});assert.equal(start.status,200);
    const state=new URL((await start.json()).authorizationUrl).searchParams.get('state');
@@ -96,7 +103,7 @@ test('CSRF checks, signup gate, authentication and brute-force limits fail close
 
 test('rule limits and expired trial are enforced by API; no public payment grant exists',async t=>{
  const {store,request,signup}=await setup(t);
- const cookie=await signup('limited@example.test');
+ const cookie=await signup('limited@example.test',{legacyTrial:true});
  const owner=store.db.prepare('SELECT id FROM customers').get().id;bindAccount(store.db,'789',owner);
  const input={accountId:'789',keyword:'гайд',reply:'Ссылка',enabled:true};
  for(let i=0;i<3;i++)assert.equal((await request('/api/customer/rules',{cookie,method:'POST',body:input})).status,201);
@@ -132,8 +139,8 @@ test('billing checkout requires customer session and provider setup; invoices re
 
 test('Direct rules persist three buttons, preview a PDF and send a Meta template', async t => {
  const {store, env, request, signup} = await setup(t);
- const owner = await signup('buttons@example.test');
- const other = await signup('other@example.test');
+ const owner = await signup('buttons@example.test',{legacyTrial:true});
+ const other = await signup('other@example.test', {legacyTrial:true});
  bindAccount(store.db, '789', store.db.prepare('SELECT id FROM customers WHERE email=?').get('buttons@example.test').id);
  const pdf = Buffer.from('%PDF-1.4\n%%EOF\n');
  const rule = {

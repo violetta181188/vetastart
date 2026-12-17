@@ -14,7 +14,7 @@ async function setup(t,{sendFailure=false,inject=true}={}){
  const token=()=>new URL(emails.at(-1).text.match(/http[^\s]+/)[0]).hash.split('=')[1];
  return {store,emails,env,request,register,token,advance:ms=>{time+=ms;}};
 }
-test('registration requires email confirmation, keeps only token hash and starts trial on confirmation',async t=>{
+test('registration requires email confirmation, keeps only the token hash and grants no free access',async t=>{
  const {store,request,register,token,emails}=await setup(t);
  const registration=await register();assert.equal(registration.status,202);assert.equal(registration.headers.get('set-cookie'),null);
  assert.equal(emails.length,1);const proof=token();
@@ -25,8 +25,8 @@ test('registration requires email confirmation, keeps only token hash and starts
  assert.equal((await request('verify-email',{token:proof})).status,400);
  const login=await request('login',{email:'client@example.test',password:'initial-password-long'});assert.equal(login.status,200);
  const cookie=login.headers.get('set-cookie').split(';')[0];
- assert.equal((await (await request('me',undefined,cookie)).json()).subscription.status,'trial');
- assert.equal(store.db.prepare('SELECT count(*) AS n FROM subscription_periods').get().n,1);
+ assert.equal((await (await request('me',undefined,cookie)).json()).subscription.status,'subscription_required');
+ assert.equal(store.db.prepare('SELECT count(*) AS n FROM subscription_periods').get().n,0);
 });
 test('password reset is single-use, rejects wrong purpose and revokes all old sessions',async t=>{
  const {store,request,register,token}=await setup(t);await register();await request('verify-email',{token:token()});

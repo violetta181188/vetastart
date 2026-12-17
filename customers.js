@@ -5,7 +5,7 @@ const { promisify } = require('node:util');
 const scrypt = promisify(crypto.scrypt);
 const hash = value => crypto.createHash('sha256').update(value).digest('hex');
 const cookieName = 'vetastart_session';
-const { startTrial, access } = require('./subscriptions');
+const { access } = require('./subscriptions');
 const { START_OFFER, selectStartPlan } = require('./subscriptions');
 const { initializeBilling,config:billingConfig,createCheckout } = require('./robokassa');
 const {initializeRecovery,developmentAuth,recoveryService}=require('./account-recovery');
@@ -122,7 +122,7 @@ function installCustomers(app, { getStore, env, now = Date.now, sendMail, fetchI
         try {
         req.db.prepare('INSERT INTO customers (id,email,salt,password_hash,email_verified_at) VALUES (?,?,?,?,?)')
           .run(id,email,salt,digest.toString('hex'),dev?now():null);
-        if(dev){startTrial(req.db,id,now());session(res,req.db,id);}
+        if (dev) session(res, req.db, id);
         req.db.exec('COMMIT');
         } catch(error) { req.db.exec('ROLLBACK');throw error; }
         if(!dev){await recovery.issue(req.db,{id,email},'verify',req.ip||'unknown');return res.status(202).json({ok:true,verificationRequired:true});}

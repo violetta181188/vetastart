@@ -1,6 +1,7 @@
 const {test}=require('node:test');const assert=require('node:assert/strict');const crypto=require('node:crypto');
 const {prepareStore}=require('../postgres-app/start');const {createApp}=require('../postgres-app/server');
 const {runCycle}=require('../postgres-app/automation-runner');
+const {startTrial}=require('../postgres-app/subscriptions');
 const url=process.env.VETASTART_PG_TEST_URL;
 test('PostgreSQL complete customer application',{skip:!url,timeout:60000},async t=>{
  assert.equal(new URL(url).pathname,'/vetastart_test');
@@ -44,13 +45,17 @@ test('PostgreSQL complete customer application',{skip:!url,timeout:60000},async 
   assert.equal(login.status,200,await login.text());return login.headers.get('set-cookie').split(';')[0];
  }
  let first,second;
- await t.test('registration, verification, session and trial persist in PostgreSQL',async()=>{
+ await t.test('registration and verified login work without granting free access',async()=>{
   first=await signup('first@example.test');second=await signup('second@example.test');
   const me=await request('/api/customer/me',{cookie:first});assert.equal(me.status,200);
-  assert.equal((await me.json()).subscription.status,'trial');
+  assert.equal((await me.json()).subscription.status,'subscription_required');
+  assert.equal((await store.db.prepare('SELECT count(*) AS n FROM subscription_periods').get()).n,0);
+  assert.equal((await request('/api/customer/billing',{cookie:first})).status,200);
   const health=await request('/health/ready');assert.equal(health.status,200);
  });
  await t.test('OAuth account ownership, rule and signed webhook feed the PostgreSQL sender',async()=>{
+  const customers = await store.db.prepare('SELECT id FROM customers').all();
+  for (const customer of customers) await startTrial(store.db, customer.id);
   const start=await request('/auth/instagram/start',{cookie:first,method:'POST'});assert.equal(start.status,200,await start.clone().text());
   const state=new URL((await start.json()).authorizationUrl).searchParams.get('state');
   const oauth=start.headers.get('set-cookie').split(';')[0];
@@ -128,7 +133,10 @@ test('PostgreSQL complete customer application',{skip:!url,timeout:60000},async 
   assert.deepEqual(await(await request('/api/customer/activity',{cookie:second})).json(),[]);
  });
  await t.test('Robokassa callback grants exactly one period using PostgreSQL identity invoice',async()=>{
-  const checkout=await request('/api/customer/billing/checkout',{cookie:first,method:'POST',body:{planId:'start',accounts:3}});
+  const buyer=await signup('buyer@example.test');
+  const before=await (await request('/api/customer/me',{cookie:buyer})).json();
+  assert.equal(before.subscription.status,'subscription_required');
+  const checkout=await request('/api/customer/billing/checkout',{cookie:buyer,method:'POST',body:{planId:'start',accounts:3}});
   assert.equal(checkout.status,200,await checkout.clone().text());
   const link=new URL((await checkout.json()).paymentUrl),sum=link.searchParams.get('OutSum'),id=link.searchParams.get('InvId'),order=link.searchParams.get('Shp_order');
   assert.equal(sum,'790.00');
@@ -139,8 +147,12 @@ test('PostgreSQL complete customer application',{skip:!url,timeout:60000},async 
   }
   const paidPeriods=await store.db.prepare('SELECT plan_id FROM subscription_periods WHERE payment_id IS NOT NULL').all();
   assert.deepEqual(paidPeriods,[{plan_id:'start_3'}]);
+  const after=await (await request('/api/customer/me',{cookie:buyer})).json();
+  assert.equal(after.subscription.status,'active');
+  assert.equal(after.subscription.limits.accounts,3);
+  assert.equal(after.subscription.endAt-after.subscription.startAt,30*86400000);
  });
- await t.test('password reset invalidates sessions and trial is not duplicated',async()=>{
+ await t.test('password reset invalidates sessions and preserves legacy trials',async()=>{
   const forgot=await request('/api/customer/forgot-password',{method:'POST',body:{email:'first@example.test'}});assert.equal(forgot.status,202);
   const token=new URL(emails.at(-1).text.match(/http[^\s]+/)[0]).hash.split('=')[1];
   const changed=await request('/api/customer/reset-password',{method:'POST',body:{token,password:'changed-fixture-password'}});
@@ -151,7 +163,7 @@ test('PostgreSQL complete customer application',{skip:!url,timeout:60000},async 
  await t.test('a new database pool sees all durable data and failed transaction never emits success',async()=>{
   const other=await prepareStore(env);
   try{
-   assert.equal((await other.db.prepare('SELECT count(*) AS n FROM customers').get()).n,2);
+   assert.equal((await other.db.prepare('SELECT count(*) AS n FROM customers').get()).n,3);
    assert.equal((await other.db.prepare("SELECT count(*) AS n FROM drafts WHERE status='sent'").get()).n,1);
    let replied=false;await assert.rejects(other.db.transaction(async()=>{
     other.db.afterCommit(()=>{replied=true;});throw new Error('commit not allowed');
@@ -163,7 +175,7 @@ test('PostgreSQL complete customer application',{skip:!url,timeout:60000},async 
   const started=await request('/auth/instagram/start',{cookie:second,method:'POST'});assert.equal(started.status,200);
   const state=new URL((await started.json()).authorizationUrl).searchParams.get('state');
   const cookie=second+'; '+started.headers.get('set-cookie').split(';')[0];
-  assert.equal((await request('/auth/instagram/callback?code=other-code&state='+state,{cookie})).status,502);
+  assert.equal((await request('/auth/instagram/callback?code=other-code&state='+state,{cookie})).status,409);
   assert.equal((await store.db.prepare('SELECT customer_id FROM customer_accounts WHERE account_id=?').get('789')).customer_id,before.customer_id);
  });
  await t.test('last quota slot remains atomic across separate PostgreSQL connection pools',async()=>{
